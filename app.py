@@ -3,7 +3,9 @@
 Pulls LCCC Data Portal data live (cached for 6 hours) and shows the GB CfD levy
 (actual CfD payments / actual eligible demand), strike and capture prices, day-ahead baseload and capture rate.
 """
+import json
 from datetime import datetime, timezone
+from pathlib import Path
 
 import pandas as pd
 import plotly.graph_objects as go
@@ -21,10 +23,26 @@ h1, h2, h3 {{ color: {NAVY}; }}
 </style>""", unsafe_allow_html=True)
 
 
-@st.cache_data(ttl=6 * 3600, show_spinner="Pulling the latest settlement data from LCCC...")
-def load():
+SNAPSHOT = Path(__file__).parent / "data"
+
+
+@st.cache_data(ttl=6 * 3600, show_spinner="Pulling the latest settlement data from LCCC (about 30 seconds)...")
+def load_live():
+    """Live pull from LCCC, cached for 6 hours. A failure raises and is not cached."""
     daily, tech = pipeline.build()
     return pd.DataFrame(daily), pd.DataFrame(tech), datetime.now(timezone.utc)
+
+
+@st.cache_data(ttl=15 * 60, show_spinner=False)
+def load():
+    """Live data if LCCC answers; otherwise the snapshot in data/, retried after 15 minutes."""
+    try:
+        return (*load_live(), None)
+    except Exception as e:
+        d = json.load(open(SNAPSHOT / "daily.json"))
+        t = json.load(open(SNAPSHOT / "tech_monthly.json"))
+        stamp = datetime.fromtimestamp((SNAPSHOT / "daily.json").stat().st_mtime, timezone.utc)
+        return pd.DataFrame(d["rows"]), pd.DataFrame(t["rows"]), stamp, str(e)
 
 
 def agg(v):
@@ -52,7 +70,13 @@ def layout(fig, h=380):
     return fig
 
 
-daily, tech, fetched = load()
+st.title("CfD levy tracker")
+daily, tech, fetched, live_error = load()
+if live_error:
+    st.warning("Live LCCC data could not be reached, so this page is showing the last saved snapshot. "
+               "It will try LCCC again within 15 minutes.")
+    with st.expander("Technical detail"):
+        st.code(live_error)
 daily["month"] = daily.date.str[:7]
 months = daily.groupby("month").apply(agg, include_groups=False).reset_index()
 mtd = months.iloc[-1]
@@ -62,13 +86,13 @@ with st.sidebar:
     st.markdown("### About")
     st.write("Actual CfD payments divided by actual eligible demand, from LCCC settlement data.")
     st.write(f"**Settlement data to:** {datetime.strptime(daily.date.iloc[-1], '%Y-%m-%d'):%-d %b %Y}")
-    st.write(f"**Pulled from LCCC:** {fetched:%-d %b %Y %H:%M} UTC")
+    st.write(f"**{'Snapshot saved' if live_error else 'Pulled from LCCC'}:** {fetched:%-d %b %Y %H:%M} UTC")
     st.caption("Refreshes automatically every 6 hours. Settlement data lags about ten days.")
     if st.button("Refresh now"):
+        load_live.clear()
         load.clear()
         st.rerun()
 
-st.title("CfD levy tracker")
 st.markdown(f"**{mtd_label}** ({datetime.strptime(mtd.start, '%Y-%m-%d'):%-d %b} to {datetime.strptime(mtd.end, '%Y-%m-%d'):%-d %b %Y}): "
             f"CfD payments divided by eligible demand come to **{gbp(mtd.rate)}/MWh**. Wind and solar CfD generators captured "
             f"**{gbp(mtd.capture)}/MWh** against a day-ahead baseload of **{gbp(mtd.baseload)}/MWh**, while the average strike price was "

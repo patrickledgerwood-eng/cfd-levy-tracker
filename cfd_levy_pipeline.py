@@ -20,7 +20,7 @@ Average strike = sum(strike x gen) / sum(gen). Day-ahead baseload = sum(hourly I
 
 Usage: python -I cfd_levy_pipeline.py --outdir DIR [--local DIR_WITH_<resource_id>.csv] [--start 2022-01-01]
 """
-import argparse, json, os, urllib.request
+import argparse, json, os, time, urllib.request
 import pandas as pd
 
 BASE = "https://dp.lowcarboncontracts.uk"
@@ -31,6 +31,22 @@ RES = {
 }
 
 
+HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; FlowEbb-CfD-Tracker/1.0)", "Accept": "application/json"}
+
+
+def fetch_json(url, tries=3, timeout=60):
+    last = None
+    for i in range(tries):
+        try:
+            req = urllib.request.Request(url, headers=HEADERS)
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return json.load(r)
+        except Exception as e:  # network error, timeout, HTTP error: retry with backoff
+            last = e
+            time.sleep(3 * (i + 1))
+    raise RuntimeError(f"LCCC request failed after {tries} attempts: {last}")
+
+
 def load(key, local_dir=None):
     rid = RES[key]
     if local_dir and os.path.exists(os.path.join(local_dir, f"{rid}.csv")):
@@ -38,8 +54,7 @@ def load(key, local_dir=None):
     rows, off, total = [], 0, None
     while total is None or off < total:
         url = f"{BASE}/api/3/action/datastore_search?resource_id={rid}&limit=32000&offset={off}"
-        with urllib.request.urlopen(url, timeout=300) as r:
-            res = json.load(r)["result"]
+        res = fetch_json(url)["result"]
         total = res["total"]
         if not res["records"]:
             break
