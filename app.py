@@ -160,6 +160,7 @@ def layout(fig, h=380):
 # Header
 # ---------------------------------------------------------------------------
 col_title, col_logo = st.columns([5, 1], vertical_alignment="center")
+with col_title:
     st.title("CfD levy tracker", anchor=False)
 with col_logo:
     if LOGO.exists():
