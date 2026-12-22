@@ -4,6 +4,7 @@ Pulls LCCC Data Portal data live (cached for 6 hours) and shows the GB CfD levy
 (actual CfD payments / actual eligible demand), strike and capture prices, day-ahead baseload and capture rate.
 Styled to the Flow&Ebb brand specification (light theme).
 """
+import base64
 import json
 from datetime import datetime, timezone
 from pathlib import Path
@@ -159,11 +160,12 @@ def layout(fig, h=380):
 # Header
 # ---------------------------------------------------------------------------
 col_title, col_logo = st.columns([5, 1], vertical_alignment="center")
-with col_title:
-    st.title("CfD levy tracker")
+    st.title("CfD levy tracker", anchor=False)
 with col_logo:
     if LOGO.exists():
-        st.image(str(LOGO), width=140)
+        logo_b64 = base64.b64encode(LOGO.read_bytes()).decode()
+        st.markdown(f'<div style="text-align:right"><img src="data:image/png;base64,{logo_b64}" '
+                    f'alt="Flow&amp;Ebb" style="width:160px;height:auto;"></div>', unsafe_allow_html=True)
 
 daily, tech, fetched, live_error = load()
 if live_error:
