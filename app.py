@@ -13,14 +13,53 @@ import streamlit as st
 
 import cfd_levy_pipeline as pipeline
 
-NAVY, TEAL, ORANGE, GREY = "#1F2A44", "#13827F", "#D98E04", "#9AA3B2"  # swap for exact Flow&Ebb hex codes
+import plotly.io as pio
+
+# Flow&Ebb brand colours. Variable names kept so the existing charts still work:
+# NAVY = Ink, TEAL = Blue (bright teal is too faint on white), ORANGE, GREY
+NAVY, TEAL, ORANGE, GREY = "#090A0C", "#007AFF", "#FFA300", "#5A6366"
 
 st.set_page_config(page_title="CfD levy tracker | Flow&Ebb", layout="wide")
-st.markdown(f"""<style>
-html, body, [class*="css"], .stMarkdown, .stMetric {{ font-family: Arial, Helvetica, sans-serif; }}
-h1, h2, h3 {{ color: {NAVY}; }}
-[data-testid="stMetricValue"] {{ color: {NAVY}; }}
-</style>""", unsafe_allow_html=True)
+
+st.markdown("""
+<style>
+html, body, [data-testid="stAppViewContainer"], [data-testid="stSidebar"] {
+    font-family: Helvetica, Arial, sans-serif;
+    color: #090A0C;
+}
+h1, h2, h3 { font-family: Helvetica, Arial, sans-serif; color: #090A0C; font-weight: 700; }
+h1 { font-size: 34px; }
+h2 { font-size: 24px; }
+h3 { font-size: 18px; }
+p, li, label { font-size: 15px; color: #5A6366; }
+[data-testid="stMetric"] {
+    background-color: #F2F4F5; border: none; border-radius: 0;
+    box-shadow: none; padding: 14px 16px;
+}
+[data-testid="stMetricLabel"] p {
+    text-transform: uppercase; font-size: 12px; letter-spacing: 0.04em; color: #5A6366;
+}
+[data-testid="stMetricValue"] { font-size: 36px; font-weight: 700; color: #090A0C; }
+button[data-baseweb="tab"] p { font-size: 15px; color: #5A6366; }
+button[data-baseweb="tab"][aria-selected="true"] p { color: #090A0C; font-weight: 700; }
+div[data-baseweb="tab-highlight"] { background-color: #00FFDD; height: 3px; }
+hr { border-color: #E3E7E8; }
+.fe-footer { font-size: 12px; color: #5A6366; border-top: 1px solid #E3E7E8;
+             padding-top: 8px; margin-top: 32px; }
+</style>
+""", unsafe_allow_html=True)
+
+pio.templates["flowebb"] = go.layout.Template(layout=dict(
+    font=dict(family="Helvetica, Arial, sans-serif", size=12, color="#090A0C"),
+    paper_bgcolor="#FFFFFF", plot_bgcolor="#FFFFFF",
+    colorway=["#090A0C", "#007AFF", "#5A6366", "#80CC00", "#FFA300", "#FF004F"],
+    xaxis=dict(showgrid=False, showline=True, linecolor="#5A6366", zeroline=False),
+    yaxis=dict(showgrid=True, gridcolor="#E3E7E8", zeroline=True, zerolinecolor="#5A6366"),
+    legend=dict(orientation="h", x=0, y=1.08, title_text=""),
+    margin=dict(l=50, r=20, t=40, b=40),
+    hovermode="x unified",
+))
+pio.templates.default = "flowebb"
 
 
 SNAPSHOT = Path(__file__).parent / "data"
@@ -70,7 +109,11 @@ def layout(fig, h=380):
     return fig
 
 
-st.title("CfD levy tracker")
+col_title, col_logo = st.columns([5, 1], vertical_alignment="center")
+with col_title:
+    st.title("CfD levy tracker")
+with col_logo:
+    st.image("flowebb_logo_black.png", width=140)
 daily, tech, fetched, live_error = load()
 if live_error:
     st.warning("Live LCCC data could not be reached, so this page is showing the last saved snapshot. "
@@ -174,3 +217,9 @@ with t5:
 
 st.caption("Source: Low Carbon Contracts Company (LCCC) Data Portal, dp.lowcarboncontracts.uk: Actual CfD Generation and avoided GHG emissions, "
            "Actual Eligible Demand, IMRP actuals.")
+
+st.markdown(
+    f'<div class="fe-footer">Indicative figures based on LCCC initial settlement data, '
+    f'subject to reconciliation. Not investment advice.<br>'
+    f'Source: Low Carbon Contracts Company (LCCC) Data Portal. © Flow&Ebb {datetime.now().year}.</div>',
+    unsafe_allow_html=True)
